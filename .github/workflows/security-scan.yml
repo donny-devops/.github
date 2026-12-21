@@ -26,20 +26,25 @@ on:
         type: boolean
         default: true
 
+# Least privilege: each job asks only for what it uses. A reusable workflow's
+# jobs can't exceed what the caller grants, so smaller asks also mean fewer
+# "nested job is requesting ..." failures in calling repositories.
 permissions:
   contents: read
-  security-events: write
-  pull-requests: write
 
 jobs:
   gitleaks:
     name: Gitleaks Scan
     if: inputs.enable-gitleaks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # gitleaks-action comments on findings in PRs
     steps:
       - name: Checkout (full history)
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Run Gitleaks
@@ -57,6 +62,7 @@ jobs:
       - name: Checkout (full history)
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Run TruffleHog
@@ -75,6 +81,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Dependency Review
         uses: actions/dependency-review-action@v4

@@ -53,9 +53,12 @@ jobs:
   ci:
     name: CI (${{ inputs.language }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         if: inputs.language == 'node'
@@ -76,27 +79,39 @@ jobs:
           go-version: ${{ inputs.go-version }}
 
       - name: Install dependencies
+        # Inputs arrive through env rather than being spliced into the script
+        # text, so a command that contains quotes runs as written instead of
+        # breaking the surrounding `if` (the commands themselves still run).
+        env:
+          INSTALL_COMMAND: ${{ inputs.install-command }}
+          LANGUAGE: ${{ inputs.language }}
         run: |
-          if [ -n "${{ inputs.install-command }}" ]; then
-            ${{ inputs.install-command }}
-          elif [ "${{ inputs.language }}" = "node" ]; then
+          if [ -n "$INSTALL_COMMAND" ]; then
+            eval "$INSTALL_COMMAND"
+          elif [ "$LANGUAGE" = "node" ]; then
             if [ -f package-lock.json ]; then npm ci; else npm install; fi
-          elif [ "${{ inputs.language }}" = "python" ]; then
+          elif [ "$LANGUAGE" = "python" ]; then
             pip install --upgrade pip
             if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
             if [ -f pyproject.toml ]; then pip install .; fi
-          elif [ "${{ inputs.language }}" = "go" ]; then
+          elif [ "$LANGUAGE" = "go" ]; then
             go mod download
           fi
 
       - name: Run Linter
         if: inputs.lint-command != ''
-        run: ${{ inputs.lint-command }}
+        env:
+          LINT_COMMAND: ${{ inputs.lint-command }}
+        run: eval "$LINT_COMMAND"
 
       - name: Run Build
         if: inputs.build-command != ''
-        run: ${{ inputs.build-command }}
+        env:
+          BUILD_COMMAND: ${{ inputs.build-command }}
+        run: eval "$BUILD_COMMAND"
 
       - name: Run Tests
         if: inputs.test-command != ''
-        run: ${{ inputs.test-command }}
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: eval "$TEST_COMMAND"
