@@ -9,6 +9,11 @@ name: CI Lint & Test
 #     with:
 #       language: 'node'
 #       test-command: 'npm test'
+#
+# Trust boundary: the *-command inputs are shell commands that this workflow
+# runs as written (via eval), by design. Pass only literal commands from the
+# calling workflow file. Never build them from untrusted data such as PR
+# titles, branch names, issue text or other event payload fields.
 
 on:
   workflow_call:
@@ -30,21 +35,25 @@ on:
         type: string
         default: '1.22'
       install-command:
-        description: 'Custom dependency installation command'
+        description: 'Custom dependency installation command. Runs as a shell command; pass only trusted literal values.'
         type: string
         default: ''
       lint-command:
-        description: 'Lint command to execute (e.g. npm run lint, ruff check .)'
+        description: 'Lint command to execute (e.g. npm run lint, ruff check .). Runs as a shell command; pass only trusted literal values.'
         type: string
         default: ''
       test-command:
-        description: 'Test command to execute (e.g. npm test, pytest)'
+        description: 'Test command to execute (e.g. npm test, pytest). Runs as a shell command; pass only trusted literal values.'
         type: string
         default: ''
       build-command:
-        description: 'Build command to execute (e.g. npm run build)'
+        description: 'Build command to execute (e.g. npm run build). Runs as a shell command; pass only trusted literal values.'
         type: string
         default: ''
+      timeout-minutes:
+        description: 'Timeout for the CI job, in minutes'
+        type: number
+        default: 30
 
 permissions:
   contents: read
@@ -53,7 +62,7 @@ jobs:
   ci:
     name: CI (${{ inputs.language }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
