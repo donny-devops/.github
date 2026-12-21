@@ -58,6 +58,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -105,7 +107,9 @@ jobs:
         if: inputs.enable-trivy && inputs.push
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ inputs.registry }}/${{ inputs.image-name }}:latest
+          # Scan the exact image this run pushed, not whatever `latest` points to
+          # (`latest` is only updated from main, so branch/tag runs scanned a stale image).
+          image-ref: ${{ inputs.registry }}/${{ inputs.image-name }}@${{ steps.build-push.outputs.digest }}
           format: sarif
           output: trivy-image.sarif
           severity: HIGH,CRITICAL

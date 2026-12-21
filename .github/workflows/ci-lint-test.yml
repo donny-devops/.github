@@ -9,6 +9,11 @@ name: CI Lint & Test
 #     with:
 #       language: 'node'
 #       test-command: 'npm test'
+#
+# Trust boundary: the *-command inputs are shell commands that this workflow
+# runs as written (via eval), by design. Pass only literal commands from the
+# calling workflow file. Never build them from untrusted data such as PR
+# titles, branch names, issue text or other event payload fields.
 
 on:
   workflow_call:
@@ -30,21 +35,25 @@ on:
         type: string
         default: '1.22'
       install-command:
-        description: 'Custom dependency installation command'
+        description: 'Custom dependency installation command. Runs as a shell command; pass only trusted literal values.'
         type: string
         default: ''
       lint-command:
-        description: 'Lint command to execute (e.g. npm run lint, ruff check .)'
+        description: 'Lint command to execute (e.g. npm run lint, ruff check .). Runs as a shell command; pass only trusted literal values.'
         type: string
         default: ''
       test-command:
-        description: 'Test command to execute (e.g. npm test, pytest)'
+        description: 'Test command to execute (e.g. npm test, pytest). Runs as a shell command; pass only trusted literal values.'
         type: string
         default: ''
       build-command:
-        description: 'Build command to execute (e.g. npm run build)'
+        description: 'Build command to execute (e.g. npm run build). Runs as a shell command; pass only trusted literal values.'
         type: string
         default: ''
+      timeout-minutes:
+        description: 'Timeout for the CI job, in minutes'
+        type: number
+        default: 30
 
 permissions:
   contents: read
@@ -53,9 +62,12 @@ jobs:
   ci:
     name: CI (${{ inputs.language }})
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         if: inputs.language == 'node'
@@ -76,27 +88,39 @@ jobs:
           go-version: ${{ inputs.go-version }}
 
       - name: Install dependencies
+        # Inputs arrive through env rather than being spliced into the script
+        # text, so a command that contains quotes runs as written instead of
+        # breaking the surrounding `if` (the commands themselves still run).
+        env:
+          INSTALL_COMMAND: ${{ inputs.install-command }}
+          LANGUAGE: ${{ inputs.language }}
         run: |
-          if [ -n "${{ inputs.install-command }}" ]; then
-            ${{ inputs.install-command }}
-          elif [ "${{ inputs.language }}" = "node" ]; then
+          if [ -n "$INSTALL_COMMAND" ]; then
+            eval "$INSTALL_COMMAND"
+          elif [ "$LANGUAGE" = "node" ]; then
             if [ -f package-lock.json ]; then npm ci; else npm install; fi
-          elif [ "${{ inputs.language }}" = "python" ]; then
+          elif [ "$LANGUAGE" = "python" ]; then
             pip install --upgrade pip
             if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
             if [ -f pyproject.toml ]; then pip install .; fi
-          elif [ "${{ inputs.language }}" = "go" ]; then
+          elif [ "$LANGUAGE" = "go" ]; then
             go mod download
           fi
 
       - name: Run Linter
         if: inputs.lint-command != ''
-        run: ${{ inputs.lint-command }}
+        env:
+          LINT_COMMAND: ${{ inputs.lint-command }}
+        run: eval "$LINT_COMMAND"
 
       - name: Run Build
         if: inputs.build-command != ''
-        run: ${{ inputs.build-command }}
+        env:
+          BUILD_COMMAND: ${{ inputs.build-command }}
+        run: eval "$BUILD_COMMAND"
 
       - name: Run Tests
         if: inputs.test-command != ''
-        run: ${{ inputs.test-command }}
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: eval "$TEST_COMMAND"
